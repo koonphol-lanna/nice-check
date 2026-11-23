@@ -521,26 +521,42 @@
             const saveBtn = document.getElementById('saveBtnContainer');
             const searchBox = document.getElementById('searchContainer');
 
+            // 1. ดึงการตั้งค่าเวลาล่าสุดจาก Supabase ทุกครั้ง
+            const { data: set } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
+            if (set) {
+                systemSettings = {
+                    startTime: set.start_time.trim(),
+                    endTime: set.end_time.trim(),
+                    activeDays: set.active_days.trim()
+                };
+            }
+
+            // 2. คำนวณเวลาปัจจุบัน (อ้างอิงตามเวลาไทย UTC+7 เสมอ)
             const now = new Date();
-            const time = now.getHours() * 60 + now.getMinutes();
-            const [startH, startM] = systemSettings.startTime.split(':').map(Number);
+            const thaiTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+            const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
+
+            const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
             const startTime = startH * 60 + startM;
-            const [endH, endM] = systemSettings.endTime.split(':').map(Number);
+            const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
             const endTime = endH * 60 + endM;
             
             const isTimeValid = time >= startTime && time <= endTime;
-            const todayDay = now.getDay().toString();
-            const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',');
+            const todayDay = thaiTime.getDay().toString();
+            const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
             const isDayValid = allowedDays.includes(todayDay);
             
             if ((!isTimeValid || !isDayValid) && currentUser.role !== 'admin') {
                 alertBox.classList.remove('hide');
                 alertBox.className = "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
-                let msg = !isDayValid ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ' : `ระบบเปิดให้เช็คชื่อเฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น.`;
+                const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
+                let msg = !isDayValid 
+                    ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ' 
+                    : `ระบบเปิดให้เช็คชื่อเฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})`;
                 alertBox.innerHTML = `
                     <i class="fa-solid fa-clock text-6xl mb-4"></i>
                     <h3 class="text-2xl font-bold">อยู่นอกเวลาทำการ</h3>
-                    <p class="opacity-80">${msg}</p>
+                    <p class="opacity-80 mt-2">${msg}</p>
                 `;
                 listBox.classList.add('hide');
                 saveBtn.classList.add('hide');
