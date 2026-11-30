@@ -8,7 +8,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <!-- เพิ่ม Supabase JS Client -->
+    <!-- Supabase JS Client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -160,15 +160,24 @@
         </header>
 
         <main class="max-w-6xl mx-auto p-4 pb-20">
+            <!-- แท็บเช็คชื่อ (รองรับการเช็คชื่อย้อนหลังและแก้ไขข้อมูลเดิม) -->
             <div id="section-attendance" class="space-y-4 animate-fade no-print">
-                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
                     <div>
                         <h2 id="classDisplay" class="text-xl font-black text-blue-600">นักเรียนห้อง: -</h2>
-                        <p id="fullDateDisplay" class="text-sm text-slate-500"></p>
+                        <p id="fullDateDisplay" class="text-sm text-slate-500 mt-0.5"></p>
                     </div>
-                    <button onclick="markAll('มา')" class="bg-emerald-50 text-emerald-700 px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-emerald-100 transition-all border border-emerald-200">
-                        <i class="fa-solid fa-check-double mr-2"></i>มาทุกคน
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <div class="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                            <label for="attendanceDatePicker" class="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">
+                                <i class="fa-regular fa-calendar-days text-blue-500 mr-1"></i> วันที่เช็คชื่อ:
+                            </label>
+                            <input type="date" id="attendanceDatePicker" onchange="onAttendanceDateChange()" class="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer">
+                        </div>
+                        <button onclick="markAll('มา')" class="bg-emerald-50 text-emerald-700 px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-emerald-100 transition-all border border-emerald-200 whitespace-nowrap">
+                            <i class="fa-solid fa-check-double mr-1.5"></i>มาทุกคน
+                        </button>
+                    </div>
                 </div>
 
                 <div id="searchContainer" class="relative hide">
@@ -187,6 +196,7 @@
                 </div>            
             </div>
 
+            <!-- แท็บสรุปผล (Dashboard) -->
             <div id="section-dashboard" class="hide space-y-4 animate-fade">
                 <div class="bg-white p-4 rounded-3xl shadow-sm flex flex-col md:flex-row gap-4 border border-slate-100 no-print">
                     <div class="flex-1">
@@ -330,6 +340,7 @@
                 </div>
             </div>
 
+            <!-- แท็บจัดการ (Admin Management) -->
             <div id="section-manage" class="hide space-y-4 animate-fade no-print">
                 <div class="flex space-x-2 bg-white p-1 rounded-xl shadow-sm max-w-md mx-auto border border-slate-200">
                     <button onclick="switchManage('teacher')" id="btn-m-teacher" class="flex-1 py-2 text-xs font-bold rounded-lg bg-slate-800 text-white shadow-md">ครูประจำชั้น</button>
@@ -366,6 +377,7 @@
         let allManageStudents = []; 
         let systemSettings = { startTime: '07:40', endTime: '08:30', activeDays: '1,2,3,4,5' }; 
         window.attendanceDateStr = ''; 
+        window.isEditingAttendance = false;
         let currentSearchTerm = ''; 
         window.currentUncheckedDates = [];
 
@@ -407,19 +419,6 @@
                     .eq('password', p)
                     .maybeSingle();
 
-                
-                // แก้ไขตรงนี้เพื่อดู Error จริงจาก Supabase
-                if (error) {
-                    hideLoad();
-                    Swal.fire({
-                        title: 'เชื่อมต่อฐานข้อมูลมีปัญหา', 
-                        text: `รหัส: ${error.code || '-'} | รายละเอียด: ${error.message}`, 
-                        icon: 'error', 
-                        customClass: {popup: 'rounded-3xl'}
-                    });
-                    return;
-                }
-
                 if (error || !user) {
                     hideLoad();
                     Swal.fire({
@@ -435,9 +434,9 @@
                 const { data: set } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
                 if (set) {
                     systemSettings = {
-                        startTime: set.start_time,
-                        endTime: set.end_time,
-                        activeDays: set.active_days
+                        startTime: set.start_time.trim(),
+                        endTime: set.end_time.trim(),
+                        activeDays: set.active_days.trim()
                     };
                 }
 
@@ -452,7 +451,12 @@
                 initApp();
             } catch (err) {
                 hideLoad();
-                Swal.fire({title: 'เกิดข้อผิดพลาด', text: err.message, icon:'error', customClass:{popup:'rounded-3xl'}});
+                Swal.fire({
+                    title: 'เกิดข้อผิดพลาด', 
+                    text: err.message, 
+                    icon: 'error', 
+                    customClass: { popup: 'rounded-3xl' }
+                });
             }
         }
 
@@ -470,13 +474,21 @@
             document.getElementById('userNameDisplay').innerText = `ครูที่ปรึกษา: ${currentUser.name}`;
             
             const today = new Date();
-            const todayIsoStr = `${today.getFullYear()}-${(today.getMonth()+1).toString().padStart(2, '0')}-${today.getDate().toString().padStart(2, '0')}`;
+            const thaiToday = new Date(today.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+            const todayIsoStr = `${thaiToday.getFullYear()}-${(thaiToday.getMonth()+1).toString().padStart(2, '0')}-${thaiToday.getDate().toString().padStart(2, '0')}`;
             
             document.getElementById('dashStartDate').value = todayIsoStr;
             document.getElementById('dashEndDate').value = todayIsoStr;
+            
+            // ตั้งค่าเริ่มต้นและจำกัดไม่ให้เลือกวันที่ในอนาคต
+            const datePicker = document.getElementById('attendanceDatePicker');
+            if (datePicker) {
+                datePicker.value = todayIsoStr;
+                datePicker.max = todayIsoStr;
+            }
             window.attendanceDateStr = todayIsoStr;
             
-            document.getElementById('fullDateDisplay').innerText = today.toLocaleDateString('th-TH', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+            document.getElementById('fullDateDisplay').innerText = thaiToday.toLocaleDateString('th-TH', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 
             if(currentUser.role === 'admin') {
                 if (currentUser.username !== 'staff') {
@@ -513,8 +525,19 @@
         }
 
         // ==========================================
-        // 3. ระบบเช็คชื่อหน้าเสาธง (ATTENDANCE)
+        // 3. ระบบเช็คชื่อหน้าเสาธง (รองรับเช็คย้อนหลังและแก้ไข)
         // ==========================================
+        function onAttendanceDateChange() {
+            const selectedDate = document.getElementById('attendanceDatePicker').value;
+            if (!selectedDate) return;
+            
+            window.attendanceDateStr = selectedDate;
+            const dObj = new Date(selectedDate + 'T00:00:00');
+            document.getElementById('fullDateDisplay').innerText = dObj.toLocaleDateString('th-TH', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+            
+            checkAttendanceStatus();
+        }
+
         async function checkAttendanceStatus() {
             const alertBox = document.getElementById('attendanceAlert');
             const listBox = document.getElementById('studentList');
@@ -531,41 +554,47 @@
                 };
             }
 
-            // 2. คำนวณเวลาปัจจุบัน (อ้างอิงตามเวลาไทย UTC+7 เสมอ)
+            // 2. ตรวจสอบว่าเป็น "วันนี้" หรือ "วันย้อนหลัง" (อ้างอิงตามเวลาไทย UTC+7)
             const now = new Date();
             const thaiTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
-            const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
+            const todayIsoStr = `${thaiTime.getFullYear()}-${(thaiTime.getMonth()+1).toString().padStart(2, '0')}-${thaiTime.getDate().toString().padStart(2, '0')}`;
+            
+            const selectedDate = window.attendanceDateStr || todayIsoStr;
+            const isPastDate = selectedDate < todayIsoStr;
 
-            const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
-            const startTime = startH * 60 + startM;
-            const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
-            const endTime = endH * 60 + endM;
-            
-            const isTimeValid = time >= startTime && time <= endTime;
-            const todayDay = thaiTime.getDay().toString();
-            const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
-            const isDayValid = allowedDays.includes(todayDay);
-            
-            if ((!isTimeValid || !isDayValid) && currentUser.role !== 'admin') {
-                alertBox.classList.remove('hide');
-                alertBox.className = "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
-                const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
-                let msg = !isDayValid 
-                    ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ' 
-                    : `ระบบเปิดให้เช็คชื่อเฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})`;
-                alertBox.innerHTML = `
-                    <i class="fa-solid fa-clock text-6xl mb-4"></i>
-                    <h3 class="text-2xl font-bold">อยู่นอกเวลาทำการ</h3>
-                    <p class="opacity-80 mt-2">${msg}</p>
-                `;
-                listBox.classList.add('hide');
-                saveBtn.classList.add('hide');
-                if(searchBox) searchBox.classList.add('hide');
-                return; 
+            // 3. ตรวจสอบเวลาเปิด-ปิด (บังคับใช้เฉพาะ "วันนี้" เท่านั้น วันย้อนหลังเปิดให้แก้ไข/บันทึกได้ตลอด)
+            if (!isPastDate && currentUser.role !== 'admin') {
+                const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
+                const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
+                const startTime = startH * 60 + startM;
+                const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
+                const endTime = endH * 60 + endM;
+                
+                const isTimeValid = time >= startTime && time <= endTime;
+                const todayDay = thaiTime.getDay().toString();
+                const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
+                const isDayValid = allowedDays.includes(todayDay);
+                
+                if (!isTimeValid || !isDayValid) {
+                    alertBox.classList.remove('hide');
+                    alertBox.className = "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
+                    const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
+                    let msg = !isDayValid 
+                        ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ (สามารถเลือกวันที่ย้อนหลังด้านบนเพื่อบันทึกหรือแก้ไขข้อมูลได้)' 
+                        : `ระบบเปิดให้เช็คชื่อวันนี้เฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})<br><span class="text-xs underline mt-2 inline-block">หากต้องการแก้ไขข้อมูลเดิม กรุณาเลือกวันที่ย้อนหลังด้านบน</span>`;
+                    alertBox.innerHTML = `
+                        <i class="fa-solid fa-clock text-6xl mb-4"></i>
+                        <h3 class="text-2xl font-bold">อยู่นอกเวลาทำการของวันนี้</h3>
+                        <p class="opacity-90 mt-2">${msg}</p>
+                    `;
+                    listBox.classList.add('hide');
+                    saveBtn.classList.add('hide');
+                    if(searchBox) searchBox.classList.add('hide');
+                    return; 
+                }
             }
 
             showLoad();
-            const date = window.attendanceDateStr;
             const classesList = currentUser.className ? currentUser.className.split(',').map(c => c.trim()).filter(Boolean) : [];
 
             if (classesList.length === 0) {
@@ -579,52 +608,78 @@
             }
 
             try {
-                const { data: existing } = await db
-                    .from('attendance')
-                    .select('id')
-                    .eq('check_date', date)
-                    .in('class_name', classesList)
-                    .limit(1);
+                // 4. ดึงข้อมูลเดิมของวันที่เลือก (ถ้ามี) เพื่อนำมาแสดงให้แก้ไข
+                const existingRecords = await fetchAllRows('attendance', q => 
+                    q.eq('check_date', selectedDate).in('class_name', classesList)
+                );
 
-                const done = existing && existing.length > 0;
-                if(done) {
-                    alertBox.classList.remove('hide');
-                    alertBox.className = "bg-emerald-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
+                const isEditMode = existingRecords.length > 0;
+                window.isEditingAttendance = isEditMode;
+
+                alertBox.classList.remove('hide');
+                if (isEditMode) {
+                    alertBox.className = "bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-2xl flex items-center justify-between shadow-sm animate-fade";
                     alertBox.innerHTML = `
-                        <div class="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4"><i class="fa-solid fa-check text-4xl"></i></div>
-                        <h3 class="text-2xl font-bold">บันทึกข้อมูลเรียบร้อย</h3>
-                        <p class="opacity-80">คุณได้เช็คชื่อนักเรียนของวันนี้เสร็จสมบูรณ์แล้ว</p>
+                        <div class="flex items-center">
+                            <i class="fa-solid fa-pen-to-square text-amber-500 text-xl mr-3"></i>
+                            <div>
+                                <p class="font-bold text-sm">โหมดแก้ไขข้อมูลที่บันทึกไปแล้ว</p>
+                                <p class="text-xs opacity-80">ระบบดึงข้อมูลการเช็คชื่อเดิมของวันที่เลือกมาแสดง สามารถปรับเปลี่ยนสถานะแล้วกดบันทึกทับได้ทันที</p>
+                            </div>
+                        </div>
                     `;
-                    listBox.classList.add('hide');
-                    saveBtn.classList.add('hide');
-                    if(searchBox) searchBox.classList.add('hide');
-                    hideLoad();
+                } else if (isPastDate) {
+                    alertBox.className = "bg-blue-50 border border-blue-200 text-blue-800 p-4 rounded-2xl flex items-center justify-between shadow-sm animate-fade";
+                    alertBox.innerHTML = `
+                        <div class="flex items-center">
+                            <i class="fa-solid fa-clock-rotate-left text-blue-500 text-xl mr-3"></i>
+                            <div>
+                                <p class="font-bold text-sm">โหมดเช็คชื่อย้อนหลัง</p>
+                                <p class="text-xs opacity-80">วันที่เลือกยังไม่เคยมีการบันทึกข้อมูลในระบบ สามารถเช็คชื่อและกดบันทึกได้ตามปกติ</p>
+                            </div>
+                        </div>
+                    `;
                 } else {
                     alertBox.classList.add('hide');
-                    listBox.classList.remove('hide');
-                    saveBtn.classList.remove('hide');
-                    if(searchBox) searchBox.classList.remove('hide'); 
-                    document.getElementById('attendanceSearch').value = '';
-                    currentSearchTerm = '';
-                    await loadClassStudents();
                 }
+
+                listBox.classList.remove('hide');
+                saveBtn.classList.remove('hide');
+                if(searchBox) searchBox.classList.remove('hide'); 
+                document.getElementById('attendanceSearch').value = '';
+                currentSearchTerm = '';
+
+                await loadClassStudents(existingRecords);
+
             } catch (err) {
                 hideLoad();
                 Swal.fire('ข้อผิดพลาด', err.message, 'error');
             }
         }
 
-        async function loadClassStudents() {
+        async function loadClassStudents(existingRecords = []) {
             const classesList = currentUser.className.split(',').map(c => c.trim()).filter(Boolean);
             const data = await fetchAllRows('students', q => q.in('class_name', classesList));
-            students = data.map(r => ({
-                id: r.id,
-                number: r.number,
-                name: r.name,
-                className: r.class_name,
-                status: 'มา',
-                remark: ''
-            }));
+
+            const existingMap = {};
+            existingRecords.forEach(rec => {
+                existingMap[rec.student_id] = {
+                    status: rec.status,
+                    remark: rec.remark || ''
+                };
+            });
+
+            students = data.map(r => {
+                const prev = existingMap[r.id];
+                return {
+                    id: r.id,
+                    number: r.number,
+                    name: r.name,
+                    className: r.class_name,
+                    status: prev ? prev.status : 'มา',
+                    remark: prev ? prev.remark : ''
+                };
+            });
             renderStudents();
             hideLoad();
         }
@@ -718,30 +773,62 @@
 
         async function saveAttendanceData() {
             const now = new Date();
-            const time = now.getHours() * 60 + now.getMinutes();
-            const [startH, startM] = systemSettings.startTime.split(':').map(Number);
-            const startTime = startH * 60 + startM;
-            const [endH, endM] = systemSettings.endTime.split(':').map(Number);
-            const endTime = endH * 60 + endM;
-            const isTimeValid = time >= startTime && time <= endTime;
+            const thaiTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+            const todayIsoStr = `${thaiTime.getFullYear()}-${(thaiTime.getMonth()+1).toString().padStart(2, '0')}-${thaiTime.getDate().toString().padStart(2, '0')}`;
             
-            const todayDay = now.getDay().toString();
-            const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',');
-            const isDayValid = allowedDays.includes(todayDay);
-            
-            if ((!isTimeValid || !isDayValid) && currentUser.role !== 'admin') {
-                let msg = !isDayValid ? 'วันนี้ระบบปิดรับการเช็คชื่อ' : `ขณะนี้เลยเวลาเช็คชื่อแล้ว (ระบบปิดรับข้อมูล ${systemSettings.endTime} น.)`;
-                Swal.fire({title:'ไม่อนุญาตให้บันทึก', text:msg, icon:'error', customClass:{popup:'rounded-3xl'}});
-                checkAttendanceStatus(); 
-                return;
+            const selectedDate = window.attendanceDateStr || todayIsoStr;
+            const isPastDate = selectedDate < todayIsoStr;
+
+            // ตรวจสอบเวลาเปิด-ปิด เฉพาะกรณีบันทึกของ "วันนี้"
+            if (!isPastDate && currentUser.role !== 'admin') {
+                const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
+                const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
+                const startTime = startH * 60 + startM;
+                const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
+                const endTime = endH * 60 + endM;
+                
+                const isTimeValid = time >= startTime && time <= endTime;
+                const todayDay = thaiTime.getDay().toString();
+                const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
+                const isDayValid = allowedDays.includes(todayDay);
+                
+                if (!isTimeValid || !isDayValid) {
+                    let msg = !isDayValid ? 'วันนี้ระบบปิดรับการเช็คชื่อ' : `ขณะนี้เลยเวลาเช็คชื่อแล้ว (ระบบปิดรับข้อมูล ${systemSettings.endTime} น.)`;
+                    Swal.fire({title:'ไม่อนุญาตให้บันทึก', text:msg, icon:'error', customClass:{popup:'rounded-3xl'}});
+                    checkAttendanceStatus(); 
+                    return;
+                }
             }
 
-            Swal.fire({ title:'ยืนยันการบันทึก?', icon:'question', showCancelButton:true, customClass:{popup:'rounded-3xl'}, confirmButtonColor: '#2563eb' }).then(async r => {
+            const confirmTitle = window.isEditingAttendance ? 'ยืนยันการแก้ไขข้อมูลเดิม?' : 'ยืนยันการบันทึกข้อมูล?';
+            const confirmText = window.isEditingAttendance ? 'ข้อมูลการเช็คชื่อเดิมของวันที่เลือกจะถูกอัปเดตเป็นข้อมูลชุดใหม่นี้' : '';
+
+            Swal.fire({ 
+                title: confirmTitle, 
+                text: confirmText,
+                icon: 'question', 
+                showCancelButton: true, 
+                confirmButtonText: 'ยืนยันบันทึก',
+                cancelButtonText: 'ยกเลิก',
+                customClass: { popup: 'rounded-3xl' }, 
+                confirmButtonColor: '#2563eb' 
+            }).then(async r => {
                 if(r.isConfirmed) {
                     showLoad();
                     try {
+                        const classesList = currentUser.className.split(',').map(c => c.trim()).filter(Boolean);
+
+                        // 1. ลบข้อมูลเก่าของวันที่และห้องเรียนนี้ก่อน (ป้องกันข้อมูลซ้ำซ้อนเวลาแก้ไข)
+                        const { error: delError } = await db
+                            .from('attendance')
+                            .delete()
+                            .eq('check_date', selectedDate)
+                            .in('class_name', classesList);
+                        if (delError) throw delError;
+
+                        // 2. บันทึกข้อมูลชุดใหม่ลงตาราง attendance
                         const rows = students.map(s => ({
-                            check_date: window.attendanceDateStr,
+                            check_date: selectedDate,
                             class_name: s.className,
                             student_id: s.id,
                             student_name: s.name,
@@ -750,12 +837,16 @@
                             remark: s.remark || ''
                         }));
 
-                        const { error } = await db.from('attendance').insert(rows);
+                        const { error: insError } = await db.from('attendance').insert(rows);
                         hideLoad();
-                        if (error) throw error;
+                        if (insError) throw insError;
 
-                        Swal.fire({title:'สำเร็จ', text:'บันทึกข้อมูลแล้ว', icon:'success', customClass:{popup:'rounded-3xl'}})
-                            .then(() => checkAttendanceStatus());
+                        Swal.fire({
+                            title: 'สำเร็จ', 
+                            text: window.isEditingAttendance ? 'อัปเดตแก้ไขข้อมูลเรียบร้อยแล้ว' : 'บันทึกข้อมูลเรียบร้อยแล้ว', 
+                            icon: 'success', 
+                            customClass: { popup: 'rounded-3xl' }
+                        }).then(() => checkAttendanceStatus());
                     } catch (err) {
                         hideLoad();
                         Swal.fire('ผิดพลาด', err.message, 'error');
@@ -808,7 +899,6 @@
             
             showLoad();
             try {
-                // ดึงข้อมูลทั้ง 3 ตารางพร้อมกันแบบ Parallel
                 const [attRecords, usersData, studentsData] = await Promise.all([
                     fetchAllRows('attendance', q => q.gte('check_date', startDate).lte('check_date', endDate)),
                     fetchAllRows('users'),
@@ -817,7 +907,6 @@
 
                 hideLoad();
 
-                // ประมวลผลข้อมูลให้เหมือนโครงสร้าง getDashboardData เดิม
                 const classAdvisorMap = {};
                 usersData.forEach(row => {
                     if (row.role === 'teacher' && row.class_name) {
@@ -857,7 +946,6 @@
                 let globalCheckedDates = new Set();
                 let uniqueCheckedDates = new Set();
 
-                // รอบแรก: หาวันที่มีการเช็คชื่อในโรงเรียน (ไม่รวมเสาร์-อาทิตย์)
                 attRecords.forEach(r => {
                     const rowDateStr = r.check_date;
                     if (!rowDateStr) return;
@@ -867,7 +955,6 @@
                     }
                 });
 
-                // รอบสอง: กรองเฉพาะห้องที่เลือก
                 const filteredAtt = attRecords.filter(r => {
                     const rowDateStr = r.check_date;
                     if (!rowDateStr) return false;
@@ -956,7 +1043,6 @@
                     uncheckedDates
                 };
 
-                // อัปเดตหน้าจอ UI
                 let advisorName = currentUser.name;
                 if (cls !== 'ALL') {
                     advisorName = res.classBreakdown[cls] ? res.classBreakdown[cls].advisor : 'ไม่ระบุ';
