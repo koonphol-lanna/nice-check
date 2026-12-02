@@ -164,8 +164,11 @@
             <div id="section-attendance" class="space-y-4 animate-fade no-print">
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
                     <div>
-                        <h2 id="classDisplay" class="text-xl font-black text-blue-600">นักเรียนห้อง: -</h2>
-                        <p id="fullDateDisplay" class="text-sm text-slate-500 mt-0.5"></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 id="classDisplay" class="text-xl font-black text-blue-600">นักเรียนห้อง: -</h2>
+                            <span id="attendanceStatusBadge" class="hide px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-sm"></span>
+                        </div>
+                        <p id="fullDateDisplay" class="text-sm text-slate-500 mt-1"></p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                         <div class="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
@@ -366,7 +369,7 @@
         // 1. ตั้งค่าการเชื่อมต่อ SUPABASE (ใส่ค่าของคุณตรงนี้)
         // ==========================================
         const SUPABASE_URL = 'https://ftxmwokathlbvxgvarwd.supabase.co';
-        const SUPABASE_ANON_KEY = 'sb_publishable_suSheUMEn1kQxJVZ9Mx6-A_40VmXWr3';
+        const SUPABASE_ANON_KEY = 'sb_publishable_YOUR_PUBLISHABLE_KEY';
         const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         // ตัวแปรสถานะของระบบ
@@ -543,6 +546,9 @@
             const listBox = document.getElementById('studentList');
             const saveBtn = document.getElementById('saveBtnContainer');
             const searchBox = document.getElementById('searchContainer');
+            const statusBadge = document.getElementById('attendanceStatusBadge');
+
+            if (statusBadge) statusBadge.classList.add('hide');
 
             // 1. ดึงการตั้งค่าเวลาล่าสุดจาก Supabase ทุกครั้ง
             const { data: set } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
@@ -576,16 +582,38 @@
                 const isDayValid = allowedDays.includes(todayDay);
                 
                 if (!isTimeValid || !isDayValid) {
+                    // ตรวจสอบว่าวันนี้ได้บันทึกข้อมูลไปแล้วหรือยัง เพื่อแสดงป้ายสถานะให้ครูสบายใจแม้เลยเวลาปิดระบบ
+                    const classesListCheck = currentUser.className ? currentUser.className.split(',').map(c => c.trim()).filter(Boolean) : [];
+                    let alreadySavedToday = false;
+                    if (classesListCheck.length > 0) {
+                        const { data: savedCheck } = await db.from('attendance').select('id').eq('check_date', selectedDate).in('class_name', classesListCheck).limit(1);
+                        alreadySavedToday = savedCheck && savedCheck.length > 0;
+                    }
+
+                    if (alreadySavedToday && statusBadge) {
+                        statusBadge.classList.remove('hide');
+                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-sm";
+                        statusBadge.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600"></i> บันทึกข้อมูลวันนี้เรียบร้อยแล้ว`;
+                    } else if (statusBadge) {
+                        statusBadge.classList.remove('hide');
+                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-rose-100 text-rose-700 border border-rose-200 shadow-sm";
+                        statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation text-rose-600"></i> ยังไม่ได้บันทึกข้อมูลวันนี้`;
+                    }
+
                     alertBox.classList.remove('hide');
-                    alertBox.className = "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
+                    alertBox.className = alreadySavedToday 
+                        ? "bg-emerald-600 text-white p-10 rounded-3xl text-center shadow-lg animate-fade"
+                        : "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
                     const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
                     let msg = !isDayValid 
                         ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ (สามารถเลือกวันที่ย้อนหลังด้านบนเพื่อบันทึกหรือแก้ไขข้อมูลได้)' 
-                        : `ระบบเปิดให้เช็คชื่อวันนี้เฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})<br><span class="text-xs underline mt-2 inline-block">หากต้องการแก้ไขข้อมูลเดิม กรุณาเลือกวันที่ย้อนหลังด้านบน</span>`;
+                        : (alreadySavedToday 
+                            ? `คุณได้บันทึกการเช็คชื่อประจำวันนี้เข้าสู่ระบบเรียบร้อยแล้ว (หมดเวลาแก้ไขข้อมูลของวันนี้แล้วเมื่อ ${systemSettings.endTime} น.)`
+                            : `ระบบเปิดให้เช็คชื่อวันนี้เฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})<br><span class="text-xs underline mt-2 inline-block">หากต้องการบันทึกหรือแก้ไขข้อมูลเดิม กรุณาเลือกวันที่ย้อนหลังด้านบน</span>`);
                     alertBox.innerHTML = `
-                        <i class="fa-solid fa-clock text-6xl mb-4"></i>
-                        <h3 class="text-2xl font-bold">อยู่นอกเวลาทำการของวันนี้</h3>
-                        <p class="opacity-90 mt-2">${msg}</p>
+                        <i class="fa-solid ${alreadySavedToday ? 'fa-circle-check' : 'fa-clock'} text-6xl mb-4"></i>
+                        <h3 class="text-2xl font-bold">${alreadySavedToday ? 'บันทึกการเช็คชื่อประจำวันเรียบร้อยแล้ว' : 'อยู่นอกเวลาทำการของวันนี้'}</h3>
+                        <p class="opacity-95 mt-2">${msg}</p>
                     `;
                     listBox.classList.add('hide');
                     saveBtn.classList.add('hide');
@@ -616,15 +644,47 @@
                 const isEditMode = existingRecords.length > 0;
                 window.isEditingAttendance = isEditMode;
 
+                // อัปเดตป้ายสถานะด้านบนชื่อห้องเรียนให้เห็นชัดเจนทันที
+                if (statusBadge) {
+                    statusBadge.classList.remove('hide');
+                    if (isEditMode) {
+                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-emerald-100 text-emerald-700 border border-emerald-300 shadow-sm";
+                        statusBadge.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600"></i> เช็คชื่อเรียบร้อยแล้ว`;
+                    } else {
+                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-amber-100 text-amber-700 border border-amber-300 shadow-sm";
+                        statusBadge.innerHTML = `<i class="fa-solid fa-clock text-amber-600"></i> รอการบันทึกข้อมูล`;
+                    }
+                }
+
                 alertBox.classList.remove('hide');
                 if (isEditMode) {
-                    alertBox.className = "bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-2xl flex items-center justify-between shadow-sm animate-fade";
+                    // สรุปจำนวนแต่ละสถานะที่บันทึกไว้แล้ว + เวลาบันทึกล่าสุด
+                    const countMa = existingRecords.filter(r => r.status === 'มา').length;
+                    const countKhad = existingRecords.filter(r => r.status === 'ขาด').length;
+                    const countLakit = existingRecords.filter(r => r.status === 'ลากิจ').length;
+                    const countLapuay = existingRecords.filter(r => r.status === 'ลาป่วย').length;
+                    
+                    let savedTimeText = '';
+                    if (existingRecords[0] && existingRecords[0].created_at) {
+                        const dt = new Date(existingRecords[0].created_at);
+                        if (!isNaN(dt.getTime())) {
+                            const thDt = new Date(dt.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+                            savedTimeText = ` • บันทึกล่าสุดเวลา ${thDt.getHours().toString().padStart(2,'0')}:${thDt.getMinutes().toString().padStart(2,'0')} น. โดย ${existingRecords[0].checked_by || currentUser.name}`;
+                        }
+                    }
+
+                    alertBox.className = "bg-gradient-to-r from-emerald-50 to-teal-50 border-2 border-emerald-300 text-emerald-900 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-fade";
                     alertBox.innerHTML = `
-                        <div class="flex items-center">
-                            <i class="fa-solid fa-pen-to-square text-amber-500 text-xl mr-3"></i>
+                        <div class="flex items-start sm:items-center">
+                            <div class="w-11 h-11 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-xl mr-3.5 shrink-0 shadow-md shadow-emerald-200">
+                                <i class="fa-solid fa-check-circle"></i>
+                            </div>
                             <div>
-                                <p class="font-bold text-sm">โหมดแก้ไขข้อมูลที่บันทึกไปแล้ว</p>
-                                <p class="text-xs opacity-80">ระบบดึงข้อมูลการเช็คชื่อเดิมของวันที่เลือกมาแสดง สามารถปรับเปลี่ยนสถานะแล้วกดบันทึกทับได้ทันที</p>
+                                <p class="font-black text-base text-emerald-800">เช็คชื่อประจำวันเรียบร้อยแล้ว</p>
+                                <p class="text-xs text-emerald-700 mt-0.5">
+                                    สรุปยอด: <b>มา ${countMa}</b> | <b>ขาด ${countKhad}</b> | <b>ลากิจ ${countLakit}</b> | <b>ลาป่วย ${countLapuay}</b> คน${savedTimeText}
+                                </p>
+                                <p class="text-[11px] text-emerald-600/90 mt-1"><i class="fa-solid fa-pen-to-square mr-1"></i>หากต้องการแก้ไขข้อมูล สามารถปรับเปลี่ยนสถานะด้านล่างแล้วกดปุ่ม <b>"บันทึกการแก้ไข"</b> ได้ทันที</p>
                             </div>
                         </div>
                     `;
@@ -634,13 +694,21 @@
                         <div class="flex items-center">
                             <i class="fa-solid fa-clock-rotate-left text-blue-500 text-xl mr-3"></i>
                             <div>
-                                <p class="font-bold text-sm">โหมดเช็คชื่อย้อนหลัง</p>
+                                <p class="font-bold text-sm">โหมดเช็คชื่อย้อนหลัง (ยังไม่ได้บันทึกข้อมูล)</p>
                                 <p class="text-xs opacity-80">วันที่เลือกยังไม่เคยมีการบันทึกข้อมูลในระบบ สามารถเช็คชื่อและกดบันทึกได้ตามปกติ</p>
                             </div>
                         </div>
                     `;
                 } else {
                     alertBox.classList.add('hide');
+                }
+
+                // ปรับข้อความปุ่มบันทึกให้สอดคล้องกับสถานะ
+                const saveButtonEl = saveBtn.querySelector('button');
+                if (saveButtonEl) {
+                    saveButtonEl.innerHTML = isEditMode 
+                        ? '<i class="fa-solid fa-pen-to-square mr-2"></i>บันทึกการแก้ไขรายชื่อ' 
+                        : '<i class="fa-solid fa-floppy-disk mr-2"></i>บันทึกรายชื่อ';
                 }
 
                 listBox.classList.remove('hide');
