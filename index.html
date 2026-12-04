@@ -369,7 +369,7 @@
         // 1. ตั้งค่าการเชื่อมต่อ SUPABASE (ใส่ค่าของคุณตรงนี้)
         // ==========================================
         const SUPABASE_URL = 'https://ftxmwokathlbvxgvarwd.supabase.co';
-        const SUPABASE_ANON_KEY = 'sb_publishable_suSheUMEn1kQxJVZ9Mx6-A_40VmXWr3';
+        const SUPABASE_ANON_KEY = 'sb_publishable_YOUR_PUBLISHABLE_KEY';
         const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         // ตัวแปรสถานะของระบบ
@@ -568,57 +568,52 @@
             const selectedDate = window.attendanceDateStr || todayIsoStr;
             const isPastDate = selectedDate < todayIsoStr;
 
-            // 3. ตรวจสอบเวลาเปิด-ปิด (บังคับใช้เฉพาะ "วันนี้" เท่านั้น วันย้อนหลังเปิดให้แก้ไข/บันทึกได้ตลอด)
+            // 3. ตรวจสอบเวลาเปิด-ปิด (บังคับใช้เฉพาะ "วันนี้ที่ยังไม่เคยบันทึกมาก่อน" เท่านั้น)
+            // หากวันนี้ครูเคยบันทึกครั้งแรกไปแล้ว จะเปิดให้แก้ไขข้อมูลของวันนี้ได้ตลอดไม่จำกัดเวลา
             if (!isPastDate && currentUser.role !== 'admin') {
-                const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
-                const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
-                const startTime = startH * 60 + startM;
-                const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
-                const endTime = endH * 60 + endM;
-                
-                const isTimeValid = time >= startTime && time <= endTime;
-                const todayDay = thaiTime.getDay().toString();
-                const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
-                const isDayValid = allowedDays.includes(todayDay);
-                
-                if (!isTimeValid || !isDayValid) {
-                    // ตรวจสอบว่าวันนี้ได้บันทึกข้อมูลไปแล้วหรือยัง เพื่อแสดงป้ายสถานะให้ครูสบายใจแม้เลยเวลาปิดระบบ
-                    const classesListCheck = currentUser.className ? currentUser.className.split(',').map(c => c.trim()).filter(Boolean) : [];
-                    let alreadySavedToday = false;
-                    if (classesListCheck.length > 0) {
-                        const { data: savedCheck } = await db.from('attendance').select('id').eq('check_date', selectedDate).in('class_name', classesListCheck).limit(1);
-                        alreadySavedToday = savedCheck && savedCheck.length > 0;
-                    }
+                const classesListCheck = currentUser.className ? currentUser.className.split(',').map(c => c.trim()).filter(Boolean) : [];
+                let alreadySavedToday = false;
+                if (classesListCheck.length > 0) {
+                    const { data: savedCheck } = await db.from('attendance').select('id').eq('check_date', selectedDate).in('class_name', classesListCheck).limit(1);
+                    alreadySavedToday = savedCheck && savedCheck.length > 0;
+                }
 
-                    if (alreadySavedToday && statusBadge) {
-                        statusBadge.classList.remove('hide');
-                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-sm";
-                        statusBadge.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600"></i> บันทึกข้อมูลวันนี้เรียบร้อยแล้ว`;
-                    } else if (statusBadge) {
-                        statusBadge.classList.remove('hide');
-                        statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-rose-100 text-rose-700 border border-rose-200 shadow-sm";
-                        statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation text-rose-600"></i> ยังไม่ได้บันทึกข้อมูลวันนี้`;
-                    }
+                // ถ้ายังไม่เคยเช็คชื่อวันนี้เลย จึงตรวจสอบเวลาเปิด-ปิดระบบ
+                if (!alreadySavedToday) {
+                    const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
+                    const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
+                    const startTime = startH * 60 + startM;
+                    const [endH, endM] = systemSettings.endTime.substring(0, 5).split(':').map(Number);
+                    const endTime = endH * 60 + endM;
+                    
+                    const isTimeValid = time >= startTime && time <= endTime;
+                    const todayDay = thaiTime.getDay().toString();
+                    const allowedDays = (systemSettings.activeDays || '1,2,3,4,5').split(',').map(d => d.trim());
+                    const isDayValid = allowedDays.includes(todayDay);
+                    
+                    if (!isTimeValid || !isDayValid) {
+                        if (statusBadge) {
+                            statusBadge.classList.remove('hide');
+                            statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 bg-rose-100 text-rose-700 border border-rose-200 shadow-sm";
+                            statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation text-rose-600"></i> ยังไม่ได้บันทึกข้อมูลวันนี้`;
+                        }
 
-                    alertBox.classList.remove('hide');
-                    alertBox.className = alreadySavedToday 
-                        ? "bg-emerald-600 text-white p-10 rounded-3xl text-center shadow-lg animate-fade"
-                        : "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
-                    const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
-                    let msg = !isDayValid 
-                        ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ (สามารถเลือกวันที่ย้อนหลังด้านบนเพื่อบันทึกหรือแก้ไขข้อมูลได้)' 
-                        : (alreadySavedToday 
-                            ? `คุณได้บันทึกการเช็คชื่อประจำวันนี้เข้าสู่ระบบเรียบร้อยแล้ว (หมดเวลาแก้ไขข้อมูลของวันนี้แล้วเมื่อ ${systemSettings.endTime} น.)`
-                            : `ระบบเปิดให้เช็คชื่อวันนี้เฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})<br><span class="text-xs underline mt-2 inline-block">หากต้องการบันทึกหรือแก้ไขข้อมูลเดิม กรุณาเลือกวันที่ย้อนหลังด้านบน</span>`);
-                    alertBox.innerHTML = `
-                        <i class="fa-solid ${alreadySavedToday ? 'fa-circle-check' : 'fa-clock'} text-6xl mb-4"></i>
-                        <h3 class="text-2xl font-bold">${alreadySavedToday ? 'บันทึกการเช็คชื่อประจำวันเรียบร้อยแล้ว' : 'อยู่นอกเวลาทำการของวันนี้'}</h3>
-                        <p class="opacity-95 mt-2">${msg}</p>
-                    `;
-                    listBox.classList.add('hide');
-                    saveBtn.classList.add('hide');
-                    if(searchBox) searchBox.classList.add('hide');
-                    return; 
+                        alertBox.classList.remove('hide');
+                        alertBox.className = "bg-amber-500 text-white p-10 rounded-3xl text-center shadow-lg animate-fade";
+                        const currentClock = `${thaiTime.getHours().toString().padStart(2,'0')}:${thaiTime.getMinutes().toString().padStart(2,'0')} น.`;
+                        let msg = !isDayValid 
+                            ? 'วันนี้ไม่ได้เปิดให้เช็คชื่อ (สามารถเลือกวันที่ย้อนหลังด้านบนเพื่อบันทึกหรือแก้ไขข้อมูลได้)' 
+                            : `ระบบเปิดให้เช็คชื่อครั้งแรกของวันนี้เฉพาะช่วงเวลา ${systemSettings.startTime} - ${systemSettings.endTime} น. (เวลาเครื่องปัจจุบัน: ${currentClock})<br><span class="text-xs underline mt-2 inline-block">หากต้องการบันทึกหรือแก้ไขข้อมูลเดิม กรุณาเลือกวันที่ย้อนหลังด้านบน</span>`;
+                        alertBox.innerHTML = `
+                            <i class="fa-solid fa-clock text-6xl mb-4"></i>
+                            <h3 class="text-2xl font-bold">หมดเวลาเช็คชื่อครั้งแรกของวันนี้</h3>
+                            <p class="opacity-95 mt-2">${msg}</p>
+                        `;
+                        listBox.classList.add('hide');
+                        saveBtn.classList.add('hide');
+                        if(searchBox) searchBox.classList.add('hide');
+                        return; 
+                    }
                 }
             }
 
@@ -847,8 +842,8 @@
             const selectedDate = window.attendanceDateStr || todayIsoStr;
             const isPastDate = selectedDate < todayIsoStr;
 
-            // ตรวจสอบเวลาเปิด-ปิด เฉพาะกรณีบันทึกของ "วันนี้"
-            if (!isPastDate && currentUser.role !== 'admin') {
+            // ตรวจสอบเวลาเปิด-ปิด เฉพาะกรณีบันทึกครั้งแรกของ "วันนี้" (หากเป็นการแก้ไขข้อมูลเดิมของวันนี้ ให้บันทึกได้ตลอดเวลา)
+            if (!isPastDate && !window.isEditingAttendance && currentUser.role !== 'admin') {
                 const time = thaiTime.getHours() * 60 + thaiTime.getMinutes();
                 const [startH, startM] = systemSettings.startTime.substring(0, 5).split(':').map(Number);
                 const startTime = startH * 60 + startM;
@@ -861,7 +856,7 @@
                 const isDayValid = allowedDays.includes(todayDay);
                 
                 if (!isTimeValid || !isDayValid) {
-                    let msg = !isDayValid ? 'วันนี้ระบบปิดรับการเช็คชื่อ' : `ขณะนี้เลยเวลาเช็คชื่อแล้ว (ระบบปิดรับข้อมูล ${systemSettings.endTime} น.)`;
+                    let msg = !isDayValid ? 'วันนี้ระบบปิดรับการเช็คชื่อ' : `ขณะนี้เลยเวลาเช็คชื่อครั้งแรกของวันแล้ว (ระบบปิดรับข้อมูล ${systemSettings.endTime} น.)`;
                     Swal.fire({title:'ไม่อนุญาตให้บันทึก', text:msg, icon:'error', customClass:{popup:'rounded-3xl'}});
                     checkAttendanceStatus(); 
                     return;
