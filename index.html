@@ -904,14 +904,18 @@
                         hideLoad();
                         if (insError) throw insError;
 
+                        await checkAttendanceStatus();
+
                         Swal.fire({
                             title: 'สำเร็จ', 
                             text: window.isEditingAttendance ? 'อัปเดตแก้ไขข้อมูลเรียบร้อยแล้ว' : 'บันทึกข้อมูลเรียบร้อยแล้ว', 
                             icon: 'success', 
-                            customClass: { popup: 'rounded-3xl' }
-                        }).then(async () => {
-                            await checkAttendanceStatus();
+                            customClass: { popup: 'rounded-3xl' },
+                            returnFocus: false
+                        }).then(() => {
                             window.scrollTo({ top: 0, behavior: 'smooth' });
+                            document.documentElement.scrollTo({ top: 0, behavior: 'smooth' });
+                            document.body.scrollTo({ top: 0, behavior: 'smooth' });
                         });
                     } catch (err) {
                         hideLoad();
