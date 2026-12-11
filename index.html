@@ -909,7 +909,10 @@
                             text: window.isEditingAttendance ? 'อัปเดตแก้ไขข้อมูลเรียบร้อยแล้ว' : 'บันทึกข้อมูลเรียบร้อยแล้ว', 
                             icon: 'success', 
                             customClass: { popup: 'rounded-3xl' }
-                        }).then(() => checkAttendanceStatus());
+                        }).then(async () => {
+                            await checkAttendanceStatus();
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        });
                     } catch (err) {
                         hideLoad();
                         Swal.fire('ผิดพลาด', err.message, 'error');
